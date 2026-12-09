@@ -1,0 +1,2539 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>呼吸肖像 · 粒子交互增强版</title>
+  <style>
+    :root {
+      --accent: #5eead4;
+      --accent-2: #f472b6;
+      --text: #f8fbff;
+      --muted: rgba(235, 244, 255, .68);
+      --glass: rgba(8, 14, 30, .58);
+      --glass-strong: rgba(8, 14, 30, .78);
+      --line: rgba(255, 255, 255, .14);
+      --shadow: 0 24px 80px rgba(0, 0, 0, .38);
+      --radius: 22px;
+    }
+
+    * { box-sizing: border-box; }
+
+    .hidden { display: none !important; }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      margin: 0;
+      overflow: hidden;
+      background: #050914;
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    }
+
+    button, input { font: inherit; }
+    button { -webkit-tap-highlight-color: transparent; }
+
+    #app {
+      position: relative;
+      width: 100%;
+      height: 100dvh;
+      overflow: hidden;
+      background:
+        radial-gradient(circle at 50% 42%, rgba(94, 234, 212, .12), transparent 34%),
+        radial-gradient(circle at 78% 18%, rgba(244, 114, 182, .12), transparent 30%),
+        linear-gradient(145deg, #07111f, #12081f 58%, #050914);
+    }
+
+    #cam {
+      position: fixed;
+      left: -10px;
+      top: -10px;
+      width: 1px;
+      height: 1px;
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    #stage {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 1;
+      touch-action: none;
+      cursor: crosshair;
+    }
+
+    .vignette {
+      position: fixed;
+      inset: 0;
+      z-index: 2;
+      pointer-events: none;
+      background:
+        radial-gradient(circle at center, transparent 42%, rgba(2, 5, 14, .34) 78%, rgba(2, 5, 14, .72) 100%),
+        linear-gradient(to bottom, rgba(2, 6, 18, .28), transparent 24%, transparent 72%, rgba(2, 6, 18, .42));
+    }
+
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 30;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 18px 22px;
+      pointer-events: none;
+    }
+
+    .brand, .status-pill, .panel, .hud, .preview-card, .dock {
+      border: 1px solid var(--line);
+      background: var(--glass);
+      box-shadow: var(--shadow);
+      backdrop-filter: blur(22px) saturate(1.35);
+      -webkit-backdrop-filter: blur(22px) saturate(1.35);
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 10px 15px 10px 11px;
+      border-radius: 999px;
+      pointer-events: auto;
+    }
+
+    .logo-dot {
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      background:
+        radial-gradient(circle at 35% 30%, #fff, var(--accent) 28%, transparent 58%),
+        conic-gradient(from 120deg, var(--accent), var(--accent-2), #818cf8, var(--accent));
+      box-shadow: 0 0 28px color-mix(in srgb, var(--accent) 55%, transparent);
+      animation: logoBreath 3.6s ease-in-out infinite;
+    }
+
+    @keyframes logoBreath {
+      0%, 100% { transform: scale(.94); }
+      50% { transform: scale(1.06); }
+    }
+
+    .brand h1 {
+      margin: 0;
+      font-size: 16px;
+      line-height: 1.15;
+      letter-spacing: .08em;
+      font-weight: 750;
+    }
+
+    .brand p {
+      margin: 3px 0 0;
+      color: var(--muted);
+      font-size: 10px;
+      letter-spacing: .18em;
+      text-transform: uppercase;
+    }
+
+    .status-pill {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      min-width: 178px;
+      justify-content: center;
+      padding: 10px 14px;
+      border-radius: 999px;
+      color: var(--muted);
+      font-size: 13px;
+      pointer-events: auto;
+    }
+
+    .status-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #94a3b8;
+      box-shadow: 0 0 0 4px rgba(148, 163, 184, .12);
+    }
+
+    .status-pill.ok .status-dot {
+      background: #34d399;
+      box-shadow: 0 0 0 4px rgba(52, 211, 153, .14), 0 0 18px rgba(52, 211, 153, .8);
+    }
+
+    .status-pill.warn .status-dot {
+      background: #fbbf24;
+      box-shadow: 0 0 0 4px rgba(251, 191, 36, .14), 0 0 18px rgba(251, 191, 36, .65);
+    }
+
+    .status-pill.error .status-dot {
+      background: #fb7185;
+      box-shadow: 0 0 0 4px rgba(251, 113, 133, .14), 0 0 18px rgba(251, 113, 133, .65);
+    }
+
+    .panel {
+      position: absolute;
+      top: 88px;
+      right: 20px;
+      z-index: 25;
+      width: 286px;
+      max-height: calc(100dvh - 184px);
+      overflow-y: auto;
+      padding: 16px;
+      border-radius: var(--radius);
+      scrollbar-width: thin;
+      scrollbar-color: rgba(255,255,255,.22) transparent;
+    }
+
+    .panel-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 14px;
+    }
+
+    .panel-head h2 {
+      margin: 0;
+      font-size: 15px;
+      letter-spacing: .04em;
+    }
+
+    #fps {
+      color: var(--muted);
+      font-size: 11px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .control-group { margin: 14px 0; }
+
+    .control-group > label {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 9px;
+      color: rgba(248, 251, 255, .86);
+      font-size: 12px;
+      font-weight: 650;
+    }
+
+    .control-group > label span {
+      color: var(--accent);
+      font-size: 11px;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .segmented {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 5px;
+      padding: 4px;
+      border: 1px solid rgba(255,255,255,.09);
+      border-radius: 14px;
+      background: rgba(255,255,255,.05);
+    }
+
+    .segmented button {
+      border: 0;
+      border-radius: 10px;
+      padding: 8px 4px;
+      color: var(--muted);
+      background: transparent;
+      cursor: pointer;
+      font-size: 12px;
+      transition: .22s ease;
+    }
+
+    .segmented button.active {
+      color: #06101d;
+      background: linear-gradient(135deg, var(--accent), #a5f3fc);
+      box-shadow: 0 8px 22px rgba(94, 234, 212, .22);
+      font-weight: 750;
+    }
+
+    .theme-row {
+      display: flex;
+      gap: 10px;
+      align-items: center;
+    }
+
+    .theme-dot {
+      width: 30px;
+      height: 30px;
+      border-radius: 50%;
+      border: 2px solid transparent;
+      cursor: pointer;
+      padding: 0;
+      transition: transform .2s ease, border-color .2s ease;
+    }
+
+    .theme-dot:hover { transform: translateY(-2px) scale(1.05); }
+    .theme-dot.active { border-color: #fff; box-shadow: 0 0 0 3px rgba(255,255,255,.12); }
+
+    input[type="range"] {
+      width: 100%;
+      height: 4px;
+      border-radius: 999px;
+      outline: none;
+      appearance: none;
+      -webkit-appearance: none;
+      background: linear-gradient(90deg, var(--accent), var(--accent-2));
+      cursor: pointer;
+    }
+
+    input[type="range"]::-webkit-slider-thumb {
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      appearance: none;
+      -webkit-appearance: none;
+      background: #fff;
+      border: 3px solid rgba(8, 14, 30, .8);
+      box-shadow: 0 0 0 1px rgba(255,255,255,.5), 0 4px 14px rgba(0,0,0,.35);
+    }
+
+    input[type="range"]::-moz-range-thumb {
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: #fff;
+      border: 3px solid rgba(8, 14, 30, .8);
+    }
+
+    .switch-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 8px 0;
+      color: rgba(248,251,255,.84);
+      font-size: 12px;
+    }
+
+    .switch {
+      position: relative;
+      width: 38px;
+      height: 22px;
+      flex: 0 0 auto;
+    }
+
+    .switch input {
+      position: absolute;
+      opacity: 0;
+      width: 100%;
+      height: 100%;
+      margin: 0;
+      cursor: pointer;
+    }
+
+    .switch i {
+      position: absolute;
+      inset: 0;
+      border-radius: 999px;
+      background: rgba(255,255,255,.16);
+      transition: .22s ease;
+    }
+
+    .switch i::after {
+      content: "";
+      position: absolute;
+      width: 16px;
+      height: 16px;
+      left: 3px;
+      top: 3px;
+      border-radius: 50%;
+      background: #fff;
+      transition: .22s ease;
+    }
+
+    .switch input:checked + i {
+      background: linear-gradient(135deg, var(--accent), #818cf8);
+    }
+
+    .switch input:checked + i::after { transform: translateX(16px); }
+
+    .gesture-list {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+      margin-top: 2px;
+    }
+
+    .gesture-list span {
+      padding: 7px 8px;
+      border: 1px solid rgba(255,255,255,.09);
+      border-radius: 10px;
+      color: rgba(235,244,255,.68);
+      background: rgba(255,255,255,.045);
+      font-size: 10px;
+      text-align: center;
+      white-space: nowrap;
+    }
+
+    .panel-actions {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-top: 14px;
+    }
+
+    .panel-actions button, .dock button, .start-actions button {
+      border: 1px solid rgba(255,255,255,.14);
+      color: var(--text);
+      background: rgba(255,255,255,.08);
+      border-radius: 13px;
+      padding: 10px 12px;
+      cursor: pointer;
+      transition: transform .18s ease, background .18s ease, border-color .18s ease;
+    }
+
+    .panel-actions button:hover, .dock button:hover {
+      transform: translateY(-1px);
+      background: rgba(255,255,255,.14);
+      border-color: rgba(255,255,255,.24);
+    }
+
+    .panel-actions button:first-child {
+      grid-column: 1 / -1;
+      color: #06101d;
+      font-weight: 750;
+      border-color: transparent;
+      background: linear-gradient(135deg, var(--accent), #a5f3fc);
+    }
+
+    .privacy {
+      margin: 12px 2px 0;
+      color: rgba(235,244,255,.52);
+      font-size: 10px;
+      line-height: 1.6;
+      text-align: center;
+    }
+
+    .hud {
+      position: absolute;
+      left: 22px;
+      top: 92px;
+      z-index: 20;
+      width: 214px;
+      padding: 13px 14px;
+      border-radius: 18px;
+    }
+
+    .hud-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 10px;
+      color: var(--muted);
+      font-size: 11px;
+    }
+
+    .hud-row b {
+      color: var(--text);
+      font-size: 11px;
+      font-weight: 700;
+    }
+
+    .meter { margin: 9px 0; }
+
+    .meter label {
+      display: block;
+      margin-bottom: 5px;
+      color: var(--muted);
+      font-size: 10px;
+    }
+
+    .bar {
+      height: 5px;
+      overflow: hidden;
+      border-radius: 999px;
+      background: rgba(255,255,255,.1);
+    }
+
+    .bar i {
+      display: block;
+      width: 0;
+      height: 100%;
+      border-radius: inherit;
+      background: linear-gradient(90deg, var(--accent), var(--accent-2));
+      transition: width .12s linear;
+    }
+
+    .preview-card {
+      position: absolute;
+      left: 22px;
+      bottom: 96px;
+      z-index: 18;
+      width: 178px;
+      aspect-ratio: 4 / 3;
+      overflow: hidden;
+      border-radius: 18px;
+      background: #020617;
+    }
+
+    #facePreview {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      transform: scaleX(-1);
+      opacity: .96;
+    }
+
+    .preview-label {
+      position: absolute;
+      left: 9px;
+      bottom: 8px;
+      padding: 4px 8px;
+      border-radius: 999px;
+      color: rgba(255,255,255,.86);
+      background: rgba(2,6,23,.5);
+      backdrop-filter: blur(10px);
+      font-size: 10px;
+      letter-spacing: .08em;
+    }
+
+    .dock {
+      position: absolute;
+      left: 50%;
+      bottom: 18px;
+      z-index: 30;
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      max-width: calc(100vw - 28px);
+      padding: 8px;
+      border-radius: 999px;
+      transform: translateX(-50%);
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+
+    .dock::-webkit-scrollbar { display: none; }
+
+    .dock button {
+      flex: 0 0 auto;
+      padding: 9px 14px;
+      border-radius: 999px;
+      font-size: 12px;
+      white-space: nowrap;
+    }
+
+    .dock button.primary {
+      color: #06101d;
+      font-weight: 750;
+      border-color: transparent;
+      background: linear-gradient(135deg, var(--accent), #a5f3fc);
+    }
+
+    .overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 100;
+      display: grid;
+      place-items: center;
+      padding: 24px;
+      background:
+        radial-gradient(circle at 50% 40%, rgba(94,234,212,.16), transparent 34%),
+        rgba(2, 6, 18, .62);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      transition: opacity .35s ease, visibility .35s ease;
+    }
+
+    .overlay.hidden {
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+    }
+
+    .start-card {
+      width: min(620px, 100%);
+      padding: clamp(26px, 5vw, 48px);
+      border: 1px solid rgba(255,255,255,.16);
+      border-radius: 32px;
+      background: linear-gradient(145deg, rgba(10,18,38,.88), rgba(24,10,38,.82));
+      box-shadow: 0 34px 120px rgba(0,0,0,.55);
+      text-align: center;
+    }
+
+    .eyebrow {
+      margin-bottom: 14px;
+      color: var(--accent);
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: .24em;
+    }
+
+    .start-card h2 {
+      margin: 0 auto 16px;
+      max-width: 520px;
+      font-size: clamp(28px, 5vw, 46px);
+      line-height: 1.16;
+      letter-spacing: -.04em;
+    }
+
+    .start-card p {
+      margin: 0 auto 26px;
+      max-width: 520px;
+      color: var(--muted);
+      font-size: 14px;
+      line-height: 1.9;
+    }
+
+    .start-actions {
+      display: flex;
+      justify-content: center;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+
+    .start-actions button {
+      min-width: 150px;
+      padding: 13px 20px;
+      border-radius: 999px;
+      font-weight: 750;
+    }
+
+    .start-actions .primary {
+      color: #06101d;
+      border-color: transparent;
+      background: linear-gradient(135deg, var(--accent), #a5f3fc);
+      box-shadow: 0 14px 38px rgba(94,234,212,.24);
+    }
+
+    .tips {
+      display: flex;
+      justify-content: center;
+      flex-wrap: wrap;
+      gap: 9px;
+      margin-top: 24px;
+    }
+
+    .tips span {
+      padding: 6px 10px;
+      border: 1px solid rgba(255,255,255,.1);
+      border-radius: 999px;
+      color: rgba(235,244,255,.62);
+      background: rgba(255,255,255,.05);
+      font-size: 11px;
+    }
+
+    .toast {
+      position: fixed;
+      left: 50%;
+      top: 84px;
+      z-index: 120;
+      max-width: min(420px, calc(100vw - 32px));
+      padding: 11px 16px;
+      border: 1px solid rgba(255,255,255,.16);
+      border-radius: 999px;
+      color: #fff;
+      background: rgba(8,14,30,.82);
+      box-shadow: var(--shadow);
+      backdrop-filter: blur(18px);
+      font-size: 13px;
+      text-align: center;
+      opacity: 0;
+      transform: translate(-50%, -12px);
+      pointer-events: none;
+      transition: .25s ease;
+    }
+
+    .toast.show {
+      opacity: 1;
+      transform: translate(-50%, 0);
+    }
+
+    .game-hud {
+      position: fixed;
+      top: 76px;
+      left: 50%;
+      z-index: 40;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      max-width: calc(100vw - 24px);
+      padding: 8px 10px;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      background: rgba(8, 14, 30, .72);
+      box-shadow: var(--shadow);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      transform: translateX(-50%);
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+
+    .game-hud::-webkit-scrollbar { display: none; }
+
+    .game-stat {
+      display: flex;
+      align-items: baseline;
+      gap: 6px;
+      padding: 0 10px;
+      white-space: nowrap;
+    }
+
+    .game-stat span {
+      color: var(--muted);
+      font-size: 10px;
+    }
+
+    .game-stat b {
+      color: #fff;
+      font-size: 15px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .game-hud button {
+      flex: 0 0 auto;
+      border: 1px solid rgba(255,255,255,.14);
+      border-radius: 999px;
+      padding: 7px 12px;
+      color: #fff;
+      background: rgba(255,255,255,.09);
+      cursor: pointer;
+      font-size: 12px;
+    }
+
+    .game-hud button:hover { background: rgba(255,255,255,.16); }
+
+    .game-card { width: min(680px, 100%); }
+
+    .game-rules {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+      margin: 0 auto 24px;
+      max-width: 560px;
+    }
+
+    .game-rule {
+      padding: 14px 10px;
+      border: 1px solid rgba(255,255,255,.1);
+      border-radius: 16px;
+      background: rgba(255,255,255,.05);
+    }
+
+    .game-rule i {
+      display: block;
+      width: 22px;
+      height: 22px;
+      margin: 0 auto 8px;
+      border-radius: 50%;
+    }
+
+    .game-rule .star-icon {
+      background: radial-gradient(circle, #fff, var(--accent) 45%, transparent 72%);
+      box-shadow: 0 0 18px var(--accent);
+    }
+
+    .game-rule .crystal-icon {
+      border-radius: 6px;
+      transform: rotate(45deg);
+      background: linear-gradient(135deg, #fde68a, #f472b6);
+      box-shadow: 0 0 18px rgba(244,114,182,.65);
+    }
+
+    .game-rule .hazard-icon {
+      background: radial-gradient(circle, #fecdd3, #fb7185 45%, transparent 72%);
+      box-shadow: 0 0 18px rgba(251,113,133,.7);
+    }
+
+    .game-rule b {
+      display: block;
+      margin-bottom: 4px;
+      font-size: 12px;
+    }
+
+    .game-rule span {
+      color: var(--muted);
+      font-size: 11px;
+      line-height: 1.5;
+    }
+
+    .game-result {
+      display: none;
+      margin: 0 auto 20px;
+      padding: 16px;
+      border: 1px solid rgba(255,255,255,.12);
+      border-radius: 18px;
+      background: rgba(255,255,255,.06);
+    }
+
+    .game-result.show { display: block; }
+
+    .game-result strong {
+      display: block;
+      margin-bottom: 6px;
+      font-size: 34px;
+      color: var(--accent);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .game-result span {
+      color: var(--muted);
+      font-size: 12px;
+    }
+
+    #app.game-active .panel { display: none; }
+
+    @media (max-width: 860px) {
+      .topbar { padding: 12px 14px; }
+      .brand p { display: none; }
+      .status-pill { min-width: 0; padding: 9px 12px; font-size: 12px; }
+      .panel {
+        top: auto;
+        right: 12px;
+        bottom: 82px;
+        width: min(310px, calc(100vw - 24px));
+        max-height: 42dvh;
+        padding: 14px;
+      }
+      .hud {
+        left: 12px;
+        top: 72px;
+        width: 178px;
+        padding: 11px 12px;
+      }
+      .preview-card {
+        left: 12px;
+        bottom: 84px;
+        width: 116px;
+      }
+      .dock {
+        bottom: 12px;
+        justify-content: flex-start;
+        border-radius: 20px;
+      }
+      .dock button { padding: 9px 12px; }
+      .start-card { border-radius: 24px; }
+      .game-hud { top: 66px; gap: 4px; padding: 7px 8px; }
+      .game-stat { padding: 0 6px; }
+      .game-stat b { font-size: 13px; }
+      .game-rules { grid-template-columns: 1fr; gap: 7px; }
+      .game-rule { padding: 10px; }
+    }
+
+    @media (max-width: 560px) {
+      .hud { display: none; }
+      .preview-card { width: 96px; bottom: 82px; }
+      .panel { max-height: 46dvh; }
+      .brand h1 { font-size: 14px; }
+      .logo-dot { width: 30px; height: 30px; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation-duration: .01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: .01ms !important;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div id="app">
+    <video id="cam" playsinline muted autoplay></video>
+    <canvas id="stage" aria-label="呼吸肖像粒子画布"></canvas>
+    <div class="vignette"></div>
+
+    <header class="topbar">
+      <div class="brand">
+        <span class="logo-dot"></span>
+        <div>
+          <h1>呼吸肖像</h1>
+          <p>Face Particle Portrait</p>
+        </div>
+      </div>
+      <div class="status-pill" id="statusPill">
+        <span class="status-dot"></span>
+        <span id="statusText">等待开启</span>
+      </div>
+    </header>
+
+    <aside class="hud" aria-label="面部状态">
+      <div class="hud-row"><span>面部状态</span><b id="faceState">未开启</b></div>
+      <div class="meter">
+        <label>微笑能量</label>
+        <div class="bar"><i id="smileBar"></i></div>
+      </div>
+      <div class="meter">
+        <label>呼吸节奏</label>
+        <div class="bar"><i id="breathBar"></i></div>
+      </div>
+      <div class="hud-row"><span>眨眼互动</span><b id="blinkState">—</b></div>
+      <div class="hud-row"><span>手部交互</span><b id="handState">未检测</b></div>
+    </aside>
+
+    <div class="preview-card" id="previewCard">
+      <video id="facePreview" playsinline muted autoplay></video>
+      <span class="preview-label">实时人脸</span>
+    </div>
+
+    <aside class="panel" aria-label="交互控制台">
+      <div class="panel-head">
+        <h2>交互控制台</h2>
+        <span id="fps">-- FPS</span>
+      </div>
+
+      <div class="control-group">
+        <label>粒子形态</label>
+        <div class="segmented" id="modeGroup">
+          <button type="button" data-mode="portrait" class="active">肖像</button>
+          <button type="button" data-mode="orbit">星环</button>
+          <button type="button" data-mode="ripple">涟漪</button>
+        </div>
+      </div>
+
+      <div class="control-group">
+        <label>配色主题 <span id="themeName">青粉霓虹</span></label>
+        <div class="theme-row" id="themeRow"></div>
+      </div>
+
+      <div class="control-group">
+        <label>粒子密度 <span id="densityVal">1500</span></label>
+        <input id="density" type="range" min="600" max="3000" step="100" value="1500" />
+      </div>
+
+      <div class="control-group">
+        <label>粒子大小 <span id="sizeVal">1.6</span></label>
+        <input id="size" type="range" min="0.7" max="3.4" step="0.1" value="1.6" />
+      </div>
+
+      <div class="control-group">
+        <label>人脸背景透明度 <span id="bgVal">45%</span></label>
+        <input id="bgOpacity" type="range" min="0" max="80" step="5" value="45" />
+      </div>
+
+      <div class="switch-row">
+        <span>影像取色</span>
+        <label class="switch"><input id="videoColor" type="checkbox" checked /><i></i></label>
+      </div>
+      <div class="switch-row">
+        <span>辉光叠加</span>
+        <label class="switch"><input id="glow" type="checkbox" checked /><i></i></label>
+      </div>
+      <div class="switch-row">
+        <span>面部关键点</span>
+        <label class="switch"><input id="landmarks" type="checkbox" /><i></i></label>
+      </div>
+      <div class="switch-row">
+        <span>手部交互</span>
+        <label class="switch"><input id="handToggle" type="checkbox" checked /><i></i></label>
+      </div>
+      <div class="control-group">
+        <label>手势指令</label>
+        <div class="gesture-list">
+          <span>张掌：推开粒子</span>
+          <span>捏合：吸引粒子</span>
+          <span>握拳：触发爆发</span>
+          <span>食指：牵引旋流</span>
+        </div>
+      </div>
+      <div class="switch-row">
+        <span>右下角人脸小窗</span>
+        <label class="switch"><input id="previewToggle" type="checkbox" checked /><i></i></label>
+      </div>
+
+      <div class="panel-actions">
+        <button type="button" id="snapshotBtn">保存当前肖像</button>
+        <button type="button" id="pauseBtn">暂停动画</button>
+        <button type="button" id="fullscreenBtn">全屏展示</button>
+        <button type="button" id="resetBtn">重置参数</button>
+      </div>
+      <p class="privacy">摄像头画面、面部与手部关键点均在本地浏览器处理，不会上传或保存。</p>
+    </aside>
+
+    <nav class="dock" aria-label="快捷操作">
+      <button type="button" class="primary" id="dockCameraBtn">开启摄像头</button>
+      <button type="button" id="dockUploadBtn">上传照片</button>
+      <button type="button" id="dockGameBtn">手势小游戏</button>
+      <button type="button" id="dockBurstBtn">粒子爆发</button>
+      <button type="button" id="dockSnapshotBtn">截图</button>
+    </nav>
+
+    <div class="overlay" id="startOverlay">
+      <div class="start-card">
+        <div class="eyebrow">LOCAL FACE PARTICLE ART</div>
+        <h2>让你的脸，成为会呼吸的粒子肖像</h2>
+        <p>
+          开启摄像头后，页面会在本地捕捉面部轮廓、微笑、眨眼和手部动作。粒子会沿着你的脸形成肖像；
+          张开手掌可推开粒子，捏合手指可吸引粒子，握拳会触发爆发，食指指向则能牵引旋流。
+        </p>
+        <div class="start-actions">
+          <button type="button" class="primary" id="startBtn">开启摄像头</button>
+          <button type="button" id="uploadBtn">上传照片体验</button>
+        </div>
+        <input type="file" id="fileInput" accept="image/*" hidden />
+        <div class="tips">
+          <span>建议光线均匀</span>
+          <span>面部正对镜头</span>
+          <span>视频不上传</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="game-hud hidden" id="gameHud" aria-label="小游戏状态">
+      <div class="game-stat"><span>得分</span><b id="gameScore">0</b></div>
+      <div class="game-stat"><span>时间</span><b id="gameTime">60</b></div>
+      <div class="game-stat"><span>生命</span><b id="gameLives">♥♥♥</b></div>
+      <div class="game-stat"><span>连击</span><b id="gameCombo">0</b></div>
+      <button type="button" id="gamePauseBtn">暂停</button>
+      <button type="button" id="gameExitBtn">退出</button>
+    </div>
+
+    <div class="overlay hidden" id="gameOverlay">
+      <div class="start-card game-card">
+        <div class="eyebrow">HAND GESTURE MINI GAME</div>
+        <h2 id="gameOverlayTitle">星尘接接乐</h2>
+        <p id="gameOverlayText">
+          用手掌控制光环，接住青色星尘和金色晶体；捏合手指可以吸附附近星尘。
+          避开红色暗粒子，60 秒内挑战最高分。没有摄像头时也可以用鼠标或触摸移动。
+        </p>
+
+        <div class="game-result" id="gameResult">
+          <strong id="gameFinalScore">0</strong>
+          <span id="gameBestScore">历史最高：0</span>
+        </div>
+
+        <div class="game-rules">
+          <div class="game-rule">
+            <i class="star-icon"></i>
+            <b>青色星尘 +10</b>
+            <span>连续接住可提升连击加成</span>
+          </div>
+          <div class="game-rule">
+            <i class="crystal-icon"></i>
+            <b>金色晶体 +30</b>
+            <span>稀有目标，建议优先接住</span>
+          </div>
+          <div class="game-rule">
+            <i class="hazard-icon"></i>
+            <b>红色暗粒子 -1 生命</b>
+            <span>不要碰到，漏掉不会扣血</span>
+          </div>
+        </div>
+
+        <div class="start-actions">
+          <button type="button" class="primary" id="gameStartBtn">开始游戏</button>
+          <button type="button" id="gameCloseBtn">返回肖像</button>
+        </div>
+        <div class="tips">
+          <span>移动手掌：控制光环</span>
+          <span>捏合手指：吸附星尘</span>
+          <span>张掌：扩大控制范围</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="toast" id="toast"></div>
+  </div>
+
+  <script>
+    (() => {
+      'use strict';
+
+      const $ = (selector) => document.querySelector(selector);
+      const stage = $('#stage');
+      const ctx = stage.getContext('2d');
+      const video = $('#cam');
+      const preview = $('#facePreview');
+      const sampleCanvas = document.createElement('canvas');
+      const sampleCtx = sampleCanvas.getContext('2d', { willReadFrequently: true });
+
+      const themes = [
+        { name: '青粉霓虹', colors: ['#5eead4', '#38bdf8', '#f472b6', '#a78bfa'], accent: '#5eead4', bg0: '#050914', bg1: '#12081f' },
+        { name: '鎏金暖光', colors: ['#fde68a', '#f59e0b', '#fb7185', '#fff7ed'], accent: '#fbbf24', bg0: '#120a04', bg1: '#2a1208' },
+        { name: '紫蓝星云', colors: ['#c4b5fd', '#818cf8', '#38bdf8', '#e879f9'], accent: '#a78bfa', bg0: '#07071a', bg1: '#170b33' },
+        { name: '银白月相', colors: ['#ffffff', '#cbd5e1', '#94a3b8', '#e0f2fe'], accent: '#e2e8f0', bg0: '#070b12', bg1: '#172033' }
+      ];
+
+      const settings = {
+        density: 1500,
+        size: 1.6,
+        bgOpacity: 0.45,
+        glow: true,
+        landmarks: false,
+        hands: true,
+        preview: true,
+        videoColor: true,
+        theme: 0,
+        mode: 'portrait',
+        paused: false
+      };
+
+      let W = window.innerWidth;
+      let H = window.innerHeight;
+      let DPR = 1;
+      let particles = [];
+      let face = null;
+      let faceMesh = null;
+      let handMesh = null;
+      let hands = [];
+      let sending = false;
+      let sendingHand = false;
+      let lastColorSample = 0;
+      let lastBlink = 0;
+      let lastHandTrigger = 0;
+      let lastHandGesture = '';
+      let breathValue = 0.5;
+      let fps = 0;
+      let fpsFrames = 0;
+      let fpsLast = performance.now();
+      let toastTimer = null;
+      let currentObjectUrl = null;
+
+      const pointer = { x: W / 2, y: H / 2, active: false, down: false };
+      const shockwaves = [];
+
+      const HAND_CONNECTIONS = [
+        [0, 1], [1, 2], [2, 3], [3, 4],
+        [0, 5], [5, 6], [6, 7], [7, 8],
+        [5, 9], [9, 10], [10, 11], [11, 12],
+        [9, 13], [13, 14], [14, 15], [15, 16],
+        [13, 17], [17, 18], [18, 19], [19, 20],
+        [0, 17]
+      ];
+
+      const GESTURE_LABELS = {
+        open: '张开手掌',
+        pinch: '捏合吸引',
+        fist: '握拳爆发',
+        point: '食指牵引',
+        move: '手部移动'
+      };
+
+      const GAME_DURATION = 60;
+      const game = {
+        state: 'idle',
+        score: 0,
+        best: 0,
+        timeLeft: GAME_DURATION,
+        lives: 3,
+        combo: 0,
+        bestCombo: 0,
+        elapsed: 0,
+        spawnTimer: 0.6,
+        objects: [],
+        effects: [],
+        catcher: { x: W / 2, y: H * 0.72, radius: 44, active: false, gesture: 'move' },
+        shake: 0,
+        flash: 0
+      };
+
+      try {
+        game.best = Number(window.localStorage.getItem('breathing-hand-game-best') || 0);
+      } catch (error) {
+        game.best = 0;
+      }
+
+      let lastFrameTime = performance.now();
+
+      const statusPill = $('#statusPill');
+      const statusText = $('#statusText');
+      const startOverlay = $('#startOverlay');
+      const toast = $('#toast');
+
+      function clamp(value, min, max) {
+        return Math.max(min, Math.min(max, value));
+      }
+
+      function dist(a, b) {
+        return Math.hypot(a.x - b.x, a.y - b.y);
+      }
+
+      function showToast(message) {
+        toast.textContent = message;
+        toast.classList.add('show');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => toast.classList.remove('show'), 2600);
+      }
+
+      function setStatus(text, type = '') {
+        statusText.textContent = text;
+        statusPill.className = `status-pill ${type}`.trim();
+      }
+
+      function hideOverlay() {
+        startOverlay.classList.add('hidden');
+      }
+
+      function resize() {
+        DPR = Math.min(window.devicePixelRatio || 1, 2);
+        W = window.innerWidth;
+        H = window.innerHeight;
+        stage.width = Math.round(W * DPR);
+        stage.height = Math.round(H * DPR);
+        stage.style.width = `${W}px`;
+        stage.style.height = `${H}px`;
+        ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+
+        const vw = video.videoWidth || 1280;
+        const vh = video.videoHeight || 720;
+        sampleCanvas.width = 180;
+        sampleCanvas.height = Math.max(90, Math.round(180 * vh / vw));
+      }
+
+      function buildThemeDots() {
+        const row = $('#themeRow');
+        row.innerHTML = '';
+        themes.forEach((theme, index) => {
+          const button = document.createElement('button');
+          button.type = 'button';
+          button.className = `theme-dot${index === 0 ? ' active' : ''}`;
+          button.title = theme.name;
+          button.setAttribute('aria-label', theme.name);
+          button.style.background = `linear-gradient(135deg, ${theme.colors.join(', ')})`;
+          button.addEventListener('click', () => setTheme(index));
+          row.appendChild(button);
+        });
+      }
+
+      function setTheme(index) {
+        settings.theme = index;
+        const theme = themes[index];
+        $('#themeName').textContent = theme.name;
+        document.documentElement.style.setProperty('--accent', theme.accent);
+        document.querySelectorAll('.theme-dot').forEach((dot, i) => {
+          dot.classList.toggle('active', i === index);
+        });
+        particles.forEach((p) => {
+          p.color = null;
+          p.ci = Math.floor(Math.random() * theme.colors.length);
+        });
+      }
+
+      function rebuildParticles() {
+        particles = [];
+        const count = settings.density;
+        let attempts = 0;
+
+        while (particles.length < count && attempts < count * 30) {
+          attempts += 1;
+          const u = (Math.random() * 2 - 1) * 0.96;
+          const v = (Math.random() * 2 - 1) * 1.08;
+          const ellipse = (u * u) / (0.96 * 0.96) + (v * v) / (1.08 * 1.08);
+          if (ellipse > 1) continue;
+
+          particles.push({
+            u,
+            v,
+            depth: Math.random(),
+            seed: Math.random() * 1000,
+            x: W / 2 + (Math.random() - 0.5) * W * 0.45,
+            y: H / 2 + (Math.random() - 0.5) * H * 0.45,
+            vx: 0,
+            vy: 0,
+            color: null,
+            ci: Math.floor(Math.random() * themes[settings.theme].colors.length)
+          });
+        }
+      }
+
+      function loadScript(src) {
+        return new Promise((resolve, reject) => {
+          const script = document.createElement('script');
+          script.src = src;
+          script.async = true;
+          script.onload = resolve;
+          script.onerror = reject;
+          document.head.appendChild(script);
+        });
+      }
+
+      async function initFaceMesh() {
+        if (!window.FaceMesh) {
+          setStatus('正在加载 AI 模型…', 'warn');
+          await loadScript('https://fastly.jsdelivr.net/npm/@mediapipe/face_mesh@0.4.1633559619/face_mesh.js');
+        }
+
+        faceMesh = new window.FaceMesh({
+          locateFile: (file) => `https://fastly.jsdelivr.net/npm/@mediapipe/face_mesh@0.4.1633559619/${file}`
+        });
+
+        faceMesh.setOptions({
+          maxNumFaces: 1,
+          refineLandmarks: false,
+          minDetectionConfidence: 0.5,
+          minTrackingConfidence: 0.5
+        });
+
+        faceMesh.onResults(onFaceResults);
+      }
+
+      async function initHandMesh() {
+        if (!window.Hands) {
+          setStatus('正在加载手部模型…', 'warn');
+          await loadScript('https://fastly.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/hands.js');
+        }
+
+        handMesh = new window.Hands({
+          locateFile: (file) => `https://fastly.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/${file}`
+        });
+
+        handMesh.setOptions({
+          maxNumHands: 2,
+          modelComplexity: 0,
+          minDetectionConfidence: 0.6,
+          minTrackingConfidence: 0.55
+        });
+
+        handMesh.onResults(onHandResults);
+      }
+
+      function eyeAspectRatio(landmarks, ids) {
+        const p = ids.map((id) => landmarks[id]);
+        const verticalA = dist(p[1], p[5]);
+        const verticalB = dist(p[2], p[4]);
+        const horizontal = dist(p[0], p[3]);
+        return (verticalA + verticalB) / (2 * horizontal + 1e-6);
+      }
+
+      function analyzeFace(landmarks) {
+        const xs = landmarks.map((p) => p.x);
+        const ys = landmarks.map((p) => p.y);
+        const minX = Math.min(...xs);
+        const maxX = Math.max(...xs);
+        const minY = Math.min(...ys);
+        const maxY = Math.max(...ys);
+        const box = {
+          minX,
+          maxX,
+          minY,
+          maxY,
+          cx: (minX + maxX) / 2,
+          cy: (minY + maxY) / 2,
+          w: Math.max(maxX - minX, 0.001),
+          h: Math.max(maxY - minY, 0.001)
+        };
+
+        const faceWidth = dist(landmarks[234], landmarks[454]) || box.w;
+        const mouthWidth = dist(landmarks[61], landmarks[291]);
+        const smile = clamp((mouthWidth / faceWidth - 0.30) / 0.22, 0, 1);
+
+        const leftEye = eyeAspectRatio(landmarks, [33, 160, 158, 133, 153, 144]);
+        const rightEye = eyeAspectRatio(landmarks, [362, 385, 387, 263, 373, 380]);
+        const eye = (leftEye + rightEye) / 2;
+        const blink = clamp((0.24 - eye) / 0.12, 0, 1);
+
+        const cheekCenterX = (landmarks[234].x + landmarks[454].x) / 2;
+        const yaw = (landmarks[1].x - cheekCenterX) / box.w;
+
+        return { landmarks, box, smile, blink, eye, yaw };
+      }
+
+      function onFaceResults(results) {
+        const landmarks = results.multiFaceLandmarks && results.multiFaceLandmarks[0];
+        if (!landmarks) {
+          face = null;
+          setStatus('请将脸移入画面', 'warn');
+          return;
+        }
+
+        face = analyzeFace(landmarks);
+        const now = performance.now();
+
+        if (face.blink > 0.55 && now - lastBlink > 900) {
+          triggerShockwave();
+          lastBlink = now;
+        }
+
+        if (now - lastColorSample > 120) {
+          sampleVideoColors();
+          lastColorSample = now;
+        }
+
+        setStatus('已捕捉面部 · 粒子呼吸中', 'ok');
+      }
+
+      function analyzeHand(landmarks, index, handedness) {
+        const wrist = landmarks[0];
+        const middleMcp = landmarks[9];
+        const handSize = dist(wrist, middleMcp) || 0.1;
+
+        const palmIds = [0, 5, 9, 13, 17];
+        const palm = palmIds.reduce((acc, id) => {
+          acc.x += landmarks[id].x;
+          acc.y += landmarks[id].y;
+          return acc;
+        }, { x: 0, y: 0 });
+        palm.x /= palmIds.length;
+        palm.y /= palmIds.length;
+
+        const pinchRatio = dist(landmarks[4], landmarks[8]) / handSize;
+        const fingerPairs = [[8, 6], [12, 10], [16, 14], [20, 18]];
+        let extendedCount = 0;
+        fingerPairs.forEach(([tip, pip]) => {
+          if (dist(landmarks[tip], wrist) > dist(landmarks[pip], wrist) * 1.08) {
+            extendedCount += 1;
+          }
+        });
+
+        const indexExtended = dist(landmarks[8], wrist) > dist(landmarks[6], wrist) * 1.08;
+        const otherFolded = [12, 16, 20].every((tip) => {
+          const pip = tip - 2;
+          return dist(landmarks[tip], wrist) < dist(landmarks[pip], wrist) * 1.12;
+        });
+
+        let gesture = 'move';
+        if (pinchRatio < 0.38) {
+          gesture = 'pinch';
+        } else if (extendedCount >= 4) {
+          gesture = 'open';
+        } else if (extendedCount <= 1) {
+          gesture = 'fist';
+        } else if (indexExtended && otherFolded) {
+          gesture = 'point';
+        }
+
+        const screenLandmarks = landmarks.map((point) => ({
+          x: (1 - point.x) * W,
+          y: point.y * H
+        }));
+
+        return {
+          index,
+          label: handedness && handedness.label ? handedness.label : (index === 0 ? '左手' : '右手'),
+          landmarks: screenLandmarks,
+          palm: { x: (1 - palm.x) * W, y: palm.y * H },
+          pinch: {
+            x: (1 - (landmarks[4].x + landmarks[8].x) / 2) * W,
+            y: (landmarks[4].y + landmarks[8].y) / 2 * H
+          },
+          gesture,
+          pinchRatio,
+          extendedCount
+        };
+      }
+
+      function onHandResults(results) {
+        if (!settings.hands) {
+          hands = [];
+          return;
+        }
+
+        const landmarksList = results.multiHandLandmarks || [];
+        const handednessList = results.multiHandedness || [];
+        hands = landmarksList.map((landmarks, index) => {
+          return analyzeHand(landmarks, index, handednessList[index]);
+        });
+
+        const now = performance.now();
+        const triggerHand = hands.find((hand) => hand.gesture === 'open' || hand.gesture === 'fist');
+        if (triggerHand && triggerHand.gesture !== lastHandGesture && now - lastHandTrigger > 1000) {
+          const center = triggerHand.gesture === 'pinch' ? triggerHand.pinch : triggerHand.palm;
+          triggerShockwave(center.x, center.y);
+          lastHandTrigger = now;
+          lastHandGesture = triggerHand.gesture;
+        }
+
+        if (!triggerHand) {
+          lastHandGesture = '';
+        }
+      }
+
+      function sampleVideoColors() {
+        if (!face || !video.videoWidth || !settings.videoColor) return;
+
+        const sw = sampleCanvas.width;
+        const sh = sampleCanvas.height;
+        sampleCtx.clearRect(0, 0, sw, sh);
+        sampleCtx.drawImage(video, 0, 0, sw, sh);
+
+        let imageData;
+        try {
+          imageData = sampleCtx.getImageData(0, 0, sw, sh).data;
+        } catch (error) {
+          return;
+        }
+
+        particles.forEach((p) => {
+          const nx = face.box.cx + p.u * face.box.w / 2;
+          const ny = face.box.cy + p.v * face.box.h / 2;
+          const sx = clamp(Math.floor(nx * sw), 0, sw - 1);
+          const sy = clamp(Math.floor(ny * sh), 0, sh - 1);
+          const index = (sy * sw + sx) * 4;
+          p.color = `rgb(${imageData[index]}, ${imageData[index + 1]}, ${imageData[index + 2]})`;
+        });
+      }
+
+      function triggerShockwave(x, y) {
+        const cx = Number.isFinite(x) ? x : (face ? (1 - face.box.cx) * W : W / 2);
+        const cy = Number.isFinite(y) ? y : (face ? face.box.cy * H : H / 2);
+        shockwaves.push({ x: cx, y: cy, r: 18, life: 1 });
+        if (shockwaves.length > 8) shockwaves.shift();
+      }
+
+      async function startCamera() {
+        const startBtn = $('#startBtn');
+        const dockCameraBtn = $('#dockCameraBtn');
+
+        if (video.srcObject) {
+          hideOverlay();
+          setStatus('摄像头已开启', 'ok');
+          return true;
+        }
+
+        startBtn.disabled = true;
+        dockCameraBtn.disabled = true;
+        startBtn.textContent = '正在请求权限…';
+        setStatus('正在请求摄像头权限…', 'warn');
+
+        try {
+          if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+            throw new Error('当前浏览器不支持摄像头调用');
+          }
+
+          const stream = await navigator.mediaDevices.getUserMedia({
+            video: {
+              facingMode: 'user',
+              width: { ideal: 1280 },
+              height: { ideal: 720 }
+            },
+            audio: false
+          });
+
+          if (currentObjectUrl) {
+            URL.revokeObjectURL(currentObjectUrl);
+            currentObjectUrl = null;
+          }
+
+          video.srcObject = stream;
+          preview.srcObject = stream;
+
+          await new Promise((resolve, reject) => {
+            video.onloadedmetadata = resolve;
+            video.onerror = reject;
+          });
+
+          await video.play();
+          preview.play().catch(() => {});
+          resize();
+
+          try {
+            await initFaceMesh();
+          } catch (error) {
+            console.warn('Face mesh init failed:', error);
+            showToast('面部模型加载失败，已进入摄像头氛围粒子模式');
+          }
+
+          try {
+            await initHandMesh();
+          } catch (error) {
+            console.warn('Hand mesh init failed:', error);
+          }
+
+          hideOverlay();
+          startBtn.disabled = false;
+          dockCameraBtn.disabled = false;
+          setStatus('摄像头已开启', 'ok');
+          showToast('摄像头已开启，面部数据仅在本地处理');
+          return true;
+        } catch (error) {
+          console.error(error);
+          startBtn.disabled = false;
+          dockCameraBtn.disabled = false;
+          startBtn.textContent = '开启摄像头';
+          setStatus('摄像头不可用', 'error');
+          showToast(error.name === 'NotAllowedError' ? '摄像头权限被拒绝，可改用照片体验' : '无法开启摄像头，可改用照片体验');
+          return false;
+        }
+      }
+
+      function loadImageFile(file) {
+        if (!file || !file.type.startsWith('image/')) {
+          showToast('请选择图片文件');
+          return;
+        }
+
+        if (video.srcObject) {
+          video.srcObject.getTracks().forEach((track) => track.stop());
+          video.srcObject = null;
+          preview.srcObject = null;
+        }
+
+        if (currentObjectUrl) URL.revokeObjectURL(currentObjectUrl);
+        currentObjectUrl = URL.createObjectURL(file);
+        video.src = currentObjectUrl;
+        preview.src = currentObjectUrl;
+
+        video.onloadedmetadata = async () => {
+          try {
+            await video.play();
+            await preview.play();
+            resize();
+            try {
+              await initFaceMesh();
+            } catch (error) {
+              console.warn(error);
+              showToast('面部模型加载失败，仍可查看照片粒子效果');
+            }
+            try {
+              await initHandMesh();
+            } catch (error) {
+              console.warn(error);
+            }
+            hideOverlay();
+            setStatus('照片已载入 · 粒子生成中', 'ok');
+            showToast('照片已载入，可移动鼠标扰动粒子');
+          } catch (error) {
+            console.error(error);
+            showToast('照片读取失败，请换一张图片');
+          }
+        };
+      }
+
+      function updateTargets(time) {
+        breathValue = 0.5 + 0.5 * Math.sin(time * 0.0012);
+
+        if (!face) {
+          const cx = W / 2;
+          const cy = H / 2;
+          const base = Math.min(W, H);
+
+          particles.forEach((p) => {
+            const angle = p.seed + time * 0.00018 * (0.4 + p.depth);
+            const radius = base * (0.16 + p.depth * 0.24) * (1 + breathValue * 0.035);
+            p.tx = cx + Math.cos(angle) * radius;
+            p.ty = cy + Math.sin(angle) * radius * 0.72;
+          });
+          return;
+        }
+
+        const { box, smile, yaw } = face;
+        const scale = 1 + breathValue * 0.035 + smile * 0.055;
+        const cx = (1 - box.cx) * W + yaw * W * 0.055;
+        const cy = box.cy * H;
+        const faceW = box.w * W;
+        const faceH = box.h * H;
+
+        particles.forEach((p) => {
+          if (settings.mode === 'portrait') {
+            p.tx = cx + p.u * faceW * 0.5 * scale;
+            p.ty = cy + p.v * faceH * 0.5 * scale;
+          } else if (settings.mode === 'orbit') {
+            const angle = p.seed + time * 0.00042 * (0.45 + p.depth);
+            const radius = Math.min(W, H) * (0.17 + p.depth * 0.23) * (1 + breathValue * 0.04 + smile * 0.04);
+            p.tx = cx + Math.cos(angle) * radius;
+            p.ty = cy + Math.sin(angle) * radius * 0.72;
+          } else {
+            const wave = Math.sin(time * 0.0032 + p.seed * 6.283) * 22;
+            p.tx = cx + p.u * faceW * 0.5 * scale + p.u * wave;
+            p.ty = cy + p.v * faceH * 0.5 * scale + p.v * wave;
+          }
+        });
+      }
+
+      function updatePhysics() {
+        for (const p of particles) {
+          let ax = (p.tx - p.x) * 0.055;
+          let ay = (p.ty - p.y) * 0.055;
+
+          if (pointer.active) {
+            const dx = p.x - pointer.x;
+            const dy = p.y - pointer.y;
+            const distance = Math.hypot(dx, dy);
+            if (distance < 170 && distance > 0.01) {
+              const force = (1 - distance / 170) * (pointer.down ? 1.35 : 0.72);
+              ax += (dx / distance) * force;
+              ay += (dy / distance) * force;
+            }
+          }
+
+          if (settings.hands) {
+            for (const hand of hands) {
+              const center = hand.gesture === 'pinch' ? hand.pinch : hand.palm;
+              const radius = hand.gesture === 'pinch' ? 190 : hand.gesture === 'open' ? 225 : hand.gesture === 'fist' ? 185 : 165;
+              const dx = p.x - center.x;
+              const dy = p.y - center.y;
+              const distance = Math.hypot(dx, dy);
+
+              if (distance < radius && distance > 0.01) {
+                const falloff = 1 - distance / radius;
+                const nx = dx / distance;
+                const ny = dy / distance;
+
+                if (hand.gesture === 'pinch') {
+                  ax -= nx * falloff * 1.28;
+                  ay -= ny * falloff * 1.28;
+                } else if (hand.gesture === 'point') {
+                  ax += (-ny * falloff * 1.15) + nx * falloff * 0.22;
+                  ay += (nx * falloff * 1.15) + ny * falloff * 0.22;
+                } else {
+                  const strength = hand.gesture === 'fist' ? 1.95 : hand.gesture === 'open' ? 1.28 : 0.52;
+                  ax += nx * falloff * strength;
+                  ay += ny * falloff * strength;
+                }
+              }
+            }
+          }
+
+          for (const wave of shockwaves) {
+            const dx = p.x - wave.x;
+            const dy = p.y - wave.y;
+            const distance = Math.hypot(dx, dy);
+            const band = Math.abs(distance - wave.r);
+            if (band < 48 && distance > 0.01) {
+              const force = (1 - band / 48) * wave.life * 1.6;
+              ax += (dx / distance) * force;
+              ay += (dy / distance) * force;
+            }
+          }
+
+          p.vx = (p.vx + ax) * 0.84;
+          p.vy = (p.vy + ay) * 0.84;
+          p.x += p.vx;
+          p.y += p.vy;
+        }
+
+        for (let i = shockwaves.length - 1; i >= 0; i -= 1) {
+          const wave = shockwaves[i];
+          wave.r += 7.5;
+          wave.life -= 0.018;
+          if (wave.life <= 0) shockwaves.splice(i, 1);
+        }
+      }
+
+      function drawCover(source, x, y, width, height) {
+        const sw = source.videoWidth || source.naturalWidth;
+        const sh = source.videoHeight || source.naturalHeight;
+        if (!sw || !sh) return;
+
+        const scale = Math.max(width / sw, height / sh);
+        const dw = sw * scale;
+        const dh = sh * scale;
+        ctx.drawImage(source, x + (width - dw) / 2, y + (height - dh) / 2, dw, dh);
+      }
+
+      function particleColor(p) {
+        if (settings.videoColor && p.color) return p.color;
+        return themes[settings.theme].colors[p.ci % themes[settings.theme].colors.length];
+      }
+
+      function render(time) {
+        const theme = themes[settings.theme];
+
+        const background = ctx.createRadialGradient(
+          W * 0.5, H * 0.42, 0,
+          W * 0.5, H * 0.5, Math.max(W, H) * 0.82
+        );
+        background.addColorStop(0, theme.bg1);
+        background.addColorStop(1, theme.bg0);
+        ctx.globalCompositeOperation = 'source-over';
+        ctx.globalAlpha = 1;
+        ctx.fillStyle = background;
+        ctx.fillRect(0, 0, W, H);
+
+        if (video.videoWidth && settings.bgOpacity > 0) {
+          ctx.save();
+          ctx.globalAlpha = settings.bgOpacity;
+          ctx.translate(W, 0);
+          ctx.scale(-1, 1);
+          drawCover(video, 0, 0, W, H);
+          ctx.restore();
+
+          ctx.fillStyle = 'rgba(3, 7, 18, .24)';
+          ctx.fillRect(0, 0, W, H);
+        }
+
+        ctx.globalCompositeOperation = 'lighter';
+
+        for (const p of particles) {
+          const color = particleColor(p);
+          const radius = settings.size * (0.55 + p.depth * 1.18) * (1 + Math.sin(time * 0.003 + p.seed) * 0.12);
+
+          if (settings.glow && p.depth > 0.58) {
+            ctx.globalAlpha = 0.08;
+            ctx.fillStyle = color;
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, radius * 3.4, 0, Math.PI * 2);
+            ctx.fill();
+          }
+
+          ctx.globalAlpha = settings.glow ? 0.52 + p.depth * 0.43 : 0.82;
+          ctx.fillStyle = color;
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, radius, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        ctx.globalAlpha = 1;
+        ctx.globalCompositeOperation = 'source-over';
+
+        if (settings.landmarks && face) {
+          ctx.fillStyle = theme.accent;
+          for (let i = 0; i < face.landmarks.length; i += 2) {
+            const lm = face.landmarks[i];
+            const x = (1 - lm.x) * W;
+            const y = lm.y * H;
+            ctx.globalAlpha = 0.58;
+            ctx.beginPath();
+            ctx.arc(x, y, 1.35, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.globalAlpha = 1;
+        }
+
+        if (settings.hands && hands.length) {
+          ctx.globalCompositeOperation = 'lighter';
+
+          hands.forEach((hand) => {
+            const handColor = hand.gesture === 'pinch'
+              ? theme.colors[1]
+              : hand.gesture === 'fist'
+                ? theme.colors[2]
+                : theme.accent;
+
+            ctx.strokeStyle = handColor;
+            ctx.lineWidth = 1.7;
+            ctx.globalAlpha = 0.72;
+            ctx.beginPath();
+            HAND_CONNECTIONS.forEach(([start, end]) => {
+              const a = hand.landmarks[start];
+              const b = hand.landmarks[end];
+              ctx.moveTo(a.x, a.y);
+              ctx.lineTo(b.x, b.y);
+            });
+            ctx.stroke();
+
+            ctx.fillStyle = handColor;
+            hand.landmarks.forEach((point, index) => {
+              ctx.globalAlpha = index === 4 || index === 8 ? 0.95 : 0.68;
+              ctx.beginPath();
+              ctx.arc(point.x, point.y, index === 4 || index === 8 ? 3.4 : 2.1, 0, Math.PI * 2);
+              ctx.fill();
+            });
+
+            const center = hand.gesture === 'pinch' ? hand.pinch : hand.palm;
+            const pulse = 1 + Math.sin(time * 0.006 + hand.index * 1.7) * 0.12;
+            ctx.globalAlpha = 0.82;
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.arc(center.x, center.y, (hand.gesture === 'pinch' ? 18 : 29) * pulse, 0, Math.PI * 2);
+            ctx.stroke();
+
+            ctx.globalAlpha = 0.92;
+            ctx.font = '650 12px -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif';
+            ctx.fillText(`${hand.label} · ${GESTURE_LABELS[hand.gesture]}`, center.x + 20, center.y - 24);
+          });
+
+          ctx.globalAlpha = 1;
+          ctx.globalCompositeOperation = 'source-over';
+        }
+
+        for (const wave of shockwaves) {
+          ctx.globalAlpha = Math.max(wave.life, 0) * 0.38;
+          ctx.strokeStyle = theme.accent;
+          ctx.lineWidth = 1.4;
+          ctx.beginPath();
+          ctx.arc(wave.x, wave.y, wave.r, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+
+        ctx.globalAlpha = 1;
+      }
+
+      function updateHud(time) {
+        fpsFrames += 1;
+        if (time - fpsLast >= 500) {
+          fps = Math.round((fpsFrames * 1000) / (time - fpsLast));
+          $('#fps').textContent = `${fps} FPS`;
+          fpsFrames = 0;
+          fpsLast = time;
+        }
+
+        if (face) {
+          $('#faceState').textContent = '已捕捉';
+          $('#smileBar').style.width = `${Math.round(face.smile * 100)}%`;
+          $('#breathBar').style.width = `${Math.round(breathValue * 100)}%`;
+          $('#blinkState').textContent = face.blink > 0.5 ? '眨眼' : '注视';
+        } else {
+          $('#faceState').textContent = video.srcObject || video.src ? '寻找面部' : '未开启';
+          $('#smileBar').style.width = '0%';
+          $('#breathBar').style.width = `${Math.round(breathValue * 100)}%`;
+          $('#blinkState').textContent = '—';
+        }
+
+        if (settings.hands && hands.length) {
+          const labels = hands.map((hand) => GESTURE_LABELS[hand.gesture]);
+          $('#handState').textContent = labels.length > 1 ? `${labels.length} 只手 · ${labels[0]}` : labels[0];
+        } else {
+          $('#handState').textContent = settings.hands ? '未检测' : '已关闭';
+        }
+      }
+
+      async function frame(time) {
+        requestAnimationFrame(frame);
+        const dt = Math.min((time - lastFrameTime) / 1000, 0.05);
+        lastFrameTime = time;
+        if (settings.paused) return;
+
+        if (game.state === 'playing') {
+          updateGame(dt, time);
+        }
+
+        if (video.readyState >= 2 && faceMesh && !sending) {
+          sending = true;
+          try {
+            await faceMesh.send({ image: video });
+          } catch (error) {
+            console.warn('FaceMesh send failed:', error);
+          } finally {
+            sending = false;
+          }
+        }
+
+        if (video.readyState >= 2 && handMesh && settings.hands && !sendingHand) {
+          sendingHand = true;
+          try {
+            await handMesh.send({ image: video });
+          } catch (error) {
+            console.warn('Hands send failed:', error);
+          } finally {
+            sendingHand = false;
+          }
+        }
+
+        updateTargets(time);
+        updatePhysics();
+        render(time);
+        renderGame(time);
+        updateHud(time);
+      }
+
+      function openGameOverlay() {
+        if (game.state === 'playing') pauseGame();
+        updateGameOverlay();
+        $('#gameOverlay').classList.remove('hidden');
+      }
+
+      function updateGameOverlay() {
+        const title = $('#gameOverlayTitle');
+        const text = $('#gameOverlayText');
+        const result = $('#gameResult');
+        const startButton = $('#gameStartBtn');
+
+        if (game.state === 'paused') {
+          title.textContent = '游戏已暂停';
+          text.textContent = '休息一下，准备好后继续接住星尘。';
+          result.classList.remove('show');
+          startButton.textContent = '继续游戏';
+          return;
+        }
+
+        if (game.state === 'over') {
+          title.textContent = '时间到';
+          text.textContent = '本局结束，可以再来一局挑战更高连击。';
+          $('#gameFinalScore').textContent = game.score;
+          $('#gameBestScore').textContent = `历史最高：${game.best} · 最高连击：${game.bestCombo}`;
+          result.classList.add('show');
+          startButton.textContent = '再来一局';
+          return;
+        }
+
+        title.textContent = '星尘接接乐';
+        text.textContent = '用手掌控制光环，接住青色星尘和金色晶体；捏合手指可以吸附附近星尘。避开红色暗粒子，60 秒内挑战最高分。没有摄像头时也可以用鼠标或触摸移动。';
+        result.classList.remove('show');
+        startButton.textContent = '开始游戏';
+      }
+
+      async function startGame() {
+        if (game.state === 'paused') {
+          resumeGame();
+          return;
+        }
+
+        if (!video.srcObject && !video.src) {
+          const cameraReady = await startCamera();
+          if (!cameraReady) {
+            showToast('摄像头不可用，已切换为鼠标/触摸控制');
+          }
+        }
+
+        game.state = 'playing';
+        game.score = 0;
+        game.timeLeft = GAME_DURATION;
+        game.lives = 3;
+        game.combo = 0;
+        game.bestCombo = 0;
+        game.elapsed = 0;
+        game.spawnTimer = 0.55;
+        game.objects = [];
+        game.effects = [];
+        game.shake = 0;
+        game.flash = 0;
+        game.catcher.x = W / 2;
+        game.catcher.y = H * 0.72;
+        game.catcher.gesture = 'move';
+
+        $('#gameOverlay').classList.add('hidden');
+        $('#gameHud').classList.remove('hidden');
+        $('#app').classList.add('game-active');
+        updateGameHud();
+        showToast('游戏开始：移动手掌控制光环');
+      }
+
+      function pauseGame() {
+        if (game.state !== 'playing') return;
+        game.state = 'paused';
+        updateGameOverlay();
+        $('#gameOverlay').classList.remove('hidden');
+      }
+
+      function resumeGame() {
+        if (game.state !== 'paused') return;
+        game.state = 'playing';
+        $('#gameOverlay').classList.add('hidden');
+      }
+
+      function exitGame() {
+        game.state = 'idle';
+        game.objects = [];
+        game.effects = [];
+        $('#gameOverlay').classList.add('hidden');
+        $('#gameHud').classList.add('hidden');
+        $('#app').classList.remove('game-active');
+      }
+
+      function endGame() {
+        game.state = 'over';
+        game.timeLeft = 0;
+        if (game.score > game.best) {
+          game.best = game.score;
+          try {
+            window.localStorage.setItem('breathing-hand-game-best', String(game.best));
+          } catch (error) {
+            console.warn('Save best score failed:', error);
+          }
+        }
+        updateGameHud();
+        updateGameOverlay();
+        $('#gameHud').classList.add('hidden');
+        $('#gameOverlay').classList.remove('hidden');
+      }
+
+      function updateGameHud() {
+        $('#gameScore').textContent = game.score;
+        $('#gameTime').textContent = Math.ceil(game.timeLeft);
+        $('#gameLives').textContent = '♥'.repeat(Math.max(game.lives, 0)) || '—';
+        $('#gameCombo').textContent = game.combo;
+      }
+
+      function spawnGameObject() {
+        const difficulty = clamp(game.elapsed / GAME_DURATION, 0, 1);
+        const roll = Math.random();
+        const hazardChance = 0.12 + difficulty * 0.12;
+        const crystalChance = 0.16;
+        let type = 'star';
+
+        if (roll < hazardChance) type = 'hazard';
+        else if (roll < hazardChance + crystalChance) type = 'crystal';
+
+        const radius = type === 'crystal' ? 17 + Math.random() * 4 : type === 'hazard' ? 18 + Math.random() * 5 : 14 + Math.random() * 5;
+
+        game.objects.push({
+          type,
+          x: 38 + Math.random() * Math.max(W - 76, 100),
+          y: -42,
+          radius,
+          vx: (Math.random() - 0.5) * 38,
+          vy: 118 + difficulty * 155 + Math.random() * 72,
+          rotation: Math.random() * Math.PI * 2,
+          vr: (Math.random() - 0.5) * 2.4,
+          pulse: Math.random() * Math.PI * 2
+        });
+      }
+
+      function updateGameCatcher(dt) {
+        let targetX = W / 2;
+        let targetY = H * 0.72;
+        let active = false;
+        let gesture = 'move';
+
+        if (hands.length) {
+          const hand = hands[0];
+          targetX = hand.palm.x;
+          targetY = hand.palm.y;
+          active = true;
+          gesture = hand.gesture;
+        } else if (pointer.active) {
+          targetX = pointer.x;
+          targetY = pointer.y;
+          active = true;
+        }
+
+        const smoothing = 1 - Math.exp(-13 * dt);
+        game.catcher.x += (targetX - game.catcher.x) * smoothing;
+        game.catcher.y += (targetY - game.catcher.y) * smoothing;
+        game.catcher.active = active;
+        game.catcher.gesture = gesture;
+        game.catcher.radius = gesture === 'open' ? 54 : gesture === 'pinch' ? 40 : 44;
+      }
+
+      function addGameBurst(x, y, color, count = 18) {
+        for (let i = 0; i < count; i += 1) {
+          const angle = Math.random() * Math.PI * 2;
+          const speed = 70 + Math.random() * 230;
+          game.effects.push({
+            x,
+            y,
+            vx: Math.cos(angle) * speed,
+            vy: Math.sin(angle) * speed,
+            life: 1,
+            color,
+            size: 2 + Math.random() * 4
+          });
+        }
+      }
+
+      function updateGame(dt, time) {
+        game.elapsed += dt;
+        game.timeLeft = Math.max(0, GAME_DURATION - game.elapsed);
+        game.spawnTimer -= dt;
+
+        if (game.spawnTimer <= 0) {
+          spawnGameObject();
+          const difficulty = clamp(game.elapsed / GAME_DURATION, 0, 1);
+          game.spawnTimer = Math.max(0.34, 0.82 - difficulty * 0.42) * (0.76 + Math.random() * 0.48);
+        }
+
+        updateGameCatcher(dt);
+
+        const magnet = game.catcher.gesture === 'pinch';
+        const magnetRadius = 175;
+
+        for (let i = game.objects.length - 1; i >= 0; i -= 1) {
+          const object = game.objects[i];
+          object.rotation += object.vr * dt;
+          object.pulse += dt * 5;
+
+          if (magnet && object.type !== 'hazard') {
+            const dx = game.catcher.x - object.x;
+            const dy = game.catcher.y - object.y;
+            const distance = Math.hypot(dx, dy);
+            if (distance < magnetRadius && distance > 1) {
+              const pull = (1 - distance / magnetRadius) * 520 * dt;
+              object.x += (dx / distance) * pull;
+              object.y += (dy / distance) * pull;
+            }
+          }
+
+          object.x += object.vx * dt;
+          object.y += object.vy * dt;
+
+          if (object.x < object.radius) {
+            object.x = object.radius;
+            object.vx *= -1;
+          }
+          if (object.x > W - object.radius) {
+            object.x = W - object.radius;
+            object.vx *= -1;
+          }
+
+          const dx = object.x - game.catcher.x;
+          const dy = object.y - game.catcher.y;
+          const collisionDistance = game.catcher.radius + object.radius * 0.72;
+
+          if (Math.hypot(dx, dy) < collisionDistance) {
+            const theme = themes[settings.theme];
+
+            if (object.type === 'hazard') {
+              game.lives -= 1;
+              game.combo = 0;
+              game.shake = 0.55;
+              game.flash = 0.38;
+              addGameBurst(object.x, object.y, '#fb7185', 26);
+              triggerShockwave(game.catcher.x, game.catcher.y);
+              if (game.lives <= 0) {
+                endGame();
+                return;
+              }
+            } else {
+              game.combo += object.type === 'crystal' ? 2 : 1;
+              game.bestCombo = Math.max(game.bestCombo, game.combo);
+              const comboBonus = Math.min(game.combo - 1, 12) * 2;
+              const gain = object.type === 'crystal' ? 30 + comboBonus : 10 + comboBonus;
+              game.score += gain;
+              addGameBurst(object.x, object.y, object.type === 'crystal' ? theme.colors[2] : theme.colors[0], object.type === 'crystal' ? 26 : 16);
+            }
+
+            game.objects.splice(i, 1);
+            continue;
+          }
+
+          if (object.y > H + 54) {
+            if (object.type !== 'hazard') game.combo = 0;
+            game.objects.splice(i, 1);
+          }
+        }
+
+        for (let i = game.effects.length - 1; i >= 0; i -= 1) {
+          const effect = game.effects[i];
+          effect.life -= dt * 1.75;
+          effect.x += effect.vx * dt;
+          effect.y += effect.vy * dt;
+          effect.vx *= 0.96;
+          effect.vy *= 0.96;
+          if (effect.life <= 0) game.effects.splice(i, 1);
+        }
+
+        game.shake = Math.max(0, game.shake - dt * 1.8);
+        game.flash = Math.max(0, game.flash - dt * 1.4);
+        updateGameHud();
+
+        if (game.timeLeft <= 0) endGame();
+      }
+
+      function drawGameStar(x, y, radius, rotation, color) {
+        ctx.beginPath();
+        for (let i = 0; i < 10; i += 1) {
+          const angle = rotation + i * Math.PI / 5;
+          const r = i % 2 === 0 ? radius : radius * 0.45;
+          const px = x + Math.cos(angle) * r;
+          const py = y + Math.sin(angle) * r;
+          if (i === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        ctx.closePath();
+        ctx.fillStyle = color;
+        ctx.fill();
+      }
+
+      function renderGame(time) {
+        if (game.state === 'idle') return;
+        const theme = themes[settings.theme];
+
+        ctx.save();
+        if (game.shake > 0) {
+          ctx.translate((Math.random() - 0.5) * game.shake * 18, (Math.random() - 0.5) * game.shake * 18);
+        }
+
+        ctx.globalCompositeOperation = 'lighter';
+
+        game.objects.forEach((object) => {
+          const pulse = 1 + Math.sin(object.pulse) * 0.12;
+          if (object.type === 'star') {
+            ctx.globalAlpha = 0.22;
+            ctx.fillStyle = theme.colors[0];
+            ctx.beginPath();
+            ctx.arc(object.x, object.y, object.radius * 1.9 * pulse, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.globalAlpha = 1;
+            drawGameStar(object.x, object.y, object.radius * pulse, object.rotation, theme.colors[0]);
+          } else if (object.type === 'crystal') {
+            ctx.globalAlpha = 0.24;
+            ctx.fillStyle = theme.colors[2];
+            ctx.beginPath();
+            ctx.arc(object.x, object.y, object.radius * 2 * pulse, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.globalAlpha = 1;
+            ctx.save();
+            ctx.translate(object.x, object.y);
+            ctx.rotate(object.rotation * 0.4);
+            ctx.fillStyle = theme.colors[2];
+            ctx.beginPath();
+            ctx.moveTo(0, -object.radius * pulse);
+            ctx.lineTo(object.radius * 0.78, 0);
+            ctx.lineTo(0, object.radius * pulse);
+            ctx.lineTo(-object.radius * 0.78, 0);
+            ctx.closePath();
+            ctx.fill();
+            ctx.restore();
+          } else {
+            ctx.globalAlpha = 0.25;
+            ctx.fillStyle = '#fb7185';
+            ctx.beginPath();
+            ctx.arc(object.x, object.y, object.radius * 2.1 * pulse, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.globalAlpha = 1;
+            ctx.strokeStyle = '#fb7185';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            for (let i = 0; i < 8; i += 1) {
+              const angle = object.rotation + i * Math.PI / 4;
+              ctx.moveTo(object.x + Math.cos(angle) * object.radius * 0.7, object.y + Math.sin(angle) * object.radius * 0.7);
+              ctx.lineTo(object.x + Math.cos(angle) * object.radius * 1.25, object.y + Math.sin(angle) * object.radius * 1.25);
+            }
+            ctx.stroke();
+            ctx.fillStyle = '#7f1d1d';
+            ctx.beginPath();
+            ctx.arc(object.x, object.y, object.radius * 0.72, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.strokeStyle = '#fecdd3';
+            ctx.lineWidth = 1.5;
+            ctx.stroke();
+          }
+        });
+
+        game.effects.forEach((effect) => {
+          ctx.globalAlpha = clamp(effect.life, 0, 1);
+          ctx.fillStyle = effect.color;
+          ctx.beginPath();
+          ctx.arc(effect.x, effect.y, effect.size * effect.life, 0, Math.PI * 2);
+          ctx.fill();
+        });
+
+        const catcher = game.catcher;
+        const catcherColor = catcher.gesture === 'pinch' ? theme.colors[1] : catcher.gesture === 'open' ? theme.colors[2] : theme.accent;
+
+        if (catcher.gesture === 'pinch') {
+          ctx.globalAlpha = 0.18;
+          ctx.strokeStyle = catcherColor;
+          ctx.lineWidth = 1.5;
+          ctx.setLineDash([8, 10]);
+          ctx.beginPath();
+          ctx.arc(catcher.x, catcher.y, 175, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.setLineDash([]);
+        }
+
+        ctx.globalAlpha = 0.16;
+        ctx.fillStyle = catcherColor;
+        ctx.beginPath();
+        ctx.arc(catcher.x, catcher.y, catcher.radius * 1.45, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.globalAlpha = 0.95;
+        ctx.strokeStyle = catcherColor;
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.arc(catcher.x, catcher.y, catcher.radius, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.globalAlpha = 0.55;
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.arc(catcher.x, catcher.y, catcher.radius * 0.58, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.globalAlpha = 1;
+        ctx.fillStyle = catcherColor;
+        ctx.beginPath();
+        ctx.arc(catcher.x, catcher.y, 4, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.font = '650 12px -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif';
+        ctx.fillStyle = 'rgba(255,255,255,.86)';
+        ctx.fillText(catcher.active ? (hands.length ? '手部光环' : '触摸/鼠标光环') : '等待控制', catcher.x + catcher.radius + 10, catcher.y - catcher.radius - 8);
+
+        ctx.restore();
+
+        if (game.flash > 0) {
+          ctx.globalCompositeOperation = 'source-over';
+          ctx.globalAlpha = game.flash * 0.2;
+          ctx.fillStyle = '#fb7185';
+          ctx.fillRect(0, 0, W, H);
+          ctx.globalAlpha = 1;
+        }
+
+        ctx.globalCompositeOperation = 'source-over';
+      }
+
+      function downloadSnapshot() {
+        try {
+          const link = document.createElement('a');
+          link.download = `呼吸肖像-${new Date().toISOString().replace(/[:.]/g, '-')}.png`;
+          link.href = stage.toDataURL('image/png');
+          link.click();
+          showToast('肖像已保存为 PNG');
+        } catch (error) {
+          console.error(error);
+          showToast('当前浏览器无法导出画面');
+        }
+      }
+
+      function resetSettings() {
+        settings.density = 1500;
+        settings.size = 1.6;
+        settings.bgOpacity = 0.45;
+        settings.glow = true;
+        settings.landmarks = false;
+        settings.hands = true;
+        settings.preview = true;
+        settings.videoColor = true;
+        settings.mode = 'portrait';
+        settings.theme = 0;
+        hands = [];
+
+        $('#density').value = '1500';
+        $('#size').value = '1.6';
+        $('#bgOpacity').value = '45';
+        $('#densityVal').textContent = '1500';
+        $('#sizeVal').textContent = '1.6';
+        $('#bgVal').textContent = '45%';
+        $('#glow').checked = true;
+        $('#landmarks').checked = false;
+        $('#handToggle').checked = true;
+        $('#previewToggle').checked = true;
+        $('#videoColor').checked = true;
+        $('#previewCard').style.display = '';
+
+        document.querySelectorAll('#modeGroup button').forEach((button) => {
+          button.classList.toggle('active', button.dataset.mode === 'portrait');
+        });
+
+        setTheme(0);
+        rebuildParticles();
+        showToast('参数已重置');
+      }
+
+      function bindEvents() {
+        $('#startBtn').addEventListener('click', startCamera);
+        $('#dockCameraBtn').addEventListener('click', startCamera);
+        $('#uploadBtn').addEventListener('click', () => $('#fileInput').click());
+        $('#dockUploadBtn').addEventListener('click', () => $('#fileInput').click());
+        $('#fileInput').addEventListener('change', (event) => loadImageFile(event.target.files[0]));
+
+        document.querySelectorAll('#modeGroup button').forEach((button) => {
+          button.addEventListener('click', () => {
+            settings.mode = button.dataset.mode;
+            document.querySelectorAll('#modeGroup button').forEach((item) => {
+              item.classList.toggle('active', item === button);
+            });
+            showToast(`已切换为${button.textContent}模式`);
+          });
+        });
+
+        $('#density').addEventListener('input', (event) => {
+          settings.density = Number(event.target.value);
+          $('#densityVal').textContent = settings.density;
+          rebuildParticles();
+        });
+
+        $('#size').addEventListener('input', (event) => {
+          settings.size = Number(event.target.value);
+          $('#sizeVal').textContent = settings.size.toFixed(1);
+        });
+
+        $('#bgOpacity').addEventListener('input', (event) => {
+          settings.bgOpacity = Number(event.target.value) / 100;
+          $('#bgVal').textContent = `${event.target.value}%`;
+        });
+
+        $('#videoColor').addEventListener('change', (event) => {
+          settings.videoColor = event.target.checked;
+          if (!settings.videoColor) particles.forEach((p) => { p.color = null; });
+        });
+
+        $('#glow').addEventListener('change', (event) => {
+          settings.glow = event.target.checked;
+        });
+
+        $('#landmarks').addEventListener('change', (event) => {
+          settings.landmarks = event.target.checked;
+        });
+
+        $('#handToggle').addEventListener('change', async (event) => {
+          settings.hands = event.target.checked;
+          if (!settings.hands) {
+            hands = [];
+            return;
+          }
+
+          if (!handMesh && (video.srcObject || video.src)) {
+            try {
+              await initHandMesh();
+              showToast('手部交互已开启');
+            } catch (error) {
+              console.warn(error);
+              showToast('手部模型加载失败，请稍后重试');
+            }
+          }
+        });
+
+        $('#previewToggle').addEventListener('change', (event) => {
+          settings.preview = event.target.checked;
+          $('#previewCard').style.display = settings.preview ? '' : 'none';
+        });
+
+        $('#snapshotBtn').addEventListener('click', downloadSnapshot);
+        $('#dockSnapshotBtn').addEventListener('click', downloadSnapshot);
+
+        $('#dockBurstBtn').addEventListener('click', () => {
+          triggerShockwave();
+          showToast('粒子爆发');
+        });
+
+        $('#dockGameBtn').addEventListener('click', openGameOverlay);
+        $('#gameStartBtn').addEventListener('click', startGame);
+        $('#gameCloseBtn').addEventListener('click', exitGame);
+        $('#gameExitBtn').addEventListener('click', exitGame);
+        $('#gamePauseBtn').addEventListener('click', pauseGame);
+
+        document.addEventListener('visibilitychange', () => {
+          if (document.hidden && game.state === 'playing') pauseGame();
+        });
+
+        $('#pauseBtn').addEventListener('click', (event) => {
+          settings.paused = !settings.paused;
+          event.currentTarget.textContent = settings.paused ? '继续动画' : '暂停动画';
+          showToast(settings.paused ? '动画已暂停' : '动画继续');
+        });
+
+        $('#fullscreenBtn').addEventListener('click', async () => {
+          try {
+            if (!document.fullscreenElement) {
+              await document.documentElement.requestFullscreen();
+            } else {
+              await document.exitFullscreen();
+            }
+          } catch (error) {
+            showToast('当前浏览器不支持全屏');
+          }
+        });
+
+        $('#resetBtn').addEventListener('click', resetSettings);
+
+        stage.addEventListener('pointermove', (event) => {
+          const rect = stage.getBoundingClientRect();
+          pointer.x = event.clientX - rect.left;
+          pointer.y = event.clientY - rect.top;
+          pointer.active = true;
+        });
+
+        stage.addEventListener('pointerdown', (event) => {
+          const rect = stage.getBoundingClientRect();
+          pointer.x = event.clientX - rect.left;
+          pointer.y = event.clientY - rect.top;
+          pointer.active = true;
+          pointer.down = true;
+          triggerShockwave();
+        });
+
+        window.addEventListener('pointerup', () => {
+          pointer.down = false;
+        });
+
+        stage.addEventListener('pointerleave', () => {
+          pointer.active = false;
+          pointer.down = false;
+        });
+
+        window.addEventListener('resize', resize);
+        video.addEventListener('loadedmetadata', resize);
+
+        document.addEventListener('keydown', (event) => {
+          if (event.code === 'Space' && event.target === document.body) {
+            event.preventDefault();
+            $('#pauseBtn').click();
+          }
+        });
+      }
+
+      function init() {
+        buildThemeDots();
+        resize();
+        rebuildParticles();
+        bindEvents();
+        requestAnimationFrame(frame);
+      }
+
+      init();
+    })();
+  </script>
+</body>
+</html>
